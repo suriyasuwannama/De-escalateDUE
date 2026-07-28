@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard การใช้ยา Broad Spectrum Antibiotics - โรงพยาบาลจอมทอง</title>
+  <meta name="description" content="ระบบติดตามและวิเคราะห์การใช้ยาปฏิชีวนะออกฤทธิ์กว้าง (Broad Spectrum Antibiotics) โรงพยาบาลจอมทอง">
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Prompt:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- External Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Top Navigation & Header Bar -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="brand-area">
+        <div class="logo-badge">
+          <i data-lucide="shield-alert" class="logo-icon"></i>
+        </div>
+        <div class="brand-text">
+          <h1>Broad Spectrum Antibiotics Dashboard</h1>
+          <p class="subtitle">โรงพยาบาลจอมทอง (Chomthong Hospital) • Antimicrobial Stewardship Program (ASP)</p>
+        </div>
+      </div>
+      
+      <div class="header-actions">
+        <div class="sync-status" id="syncStatus">
+          <span class="status-dot online"></span>
+          <span class="status-text" id="statusText">เชื่อมต่อ Google Sheets</span>
+        </div>
+        <div class="last-updated">
+          <i data-lucide="clock" class="icon-sm"></i>
+          <span>อัปเดตล่าสุด: <strong id="lastUpdatedTime">กำลังโหลด...</strong></span>
+        </div>
+        <button id="themeToggleBtn" class="btn btn-outline btn-theme" title="สลับธีมมืด/สว่าง">
+          <i data-lucide="sun" id="themeIcon"></i>
+          <span id="themeText">ธีมสว่าง</span>
+        </button>
+        <button id="refreshBtn" class="btn btn-primary btn-refresh">
+          <i data-lucide="refresh-cw" class="icon-refresh"></i>
+          <span>รีเฟรชข้อมูล</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-content">
+    
+    <!-- Filter Control Panel -->
+    <section class="filter-panel glass-card">
+      <div class="panel-header">
+        <div class="panel-title">
+          <i data-lucide="sliders" class="icon-md"></i>
+          <h2>ตัวกรองและเลือกช่วงเวลา (Data Filters)</h2>
+        </div>
+        <button id="resetFiltersBtn" class="btn btn-outline btn-sm">
+          <i data-lucide="rotate-ccw" class="icon-sm"></i>
+          <span>รีเซ็ตตัวกรองทั้งหมด</span>
+        </button>
+      </div>
+
+      <!-- Quick Presets -->
+      <div class="presets-row">
+        <span class="preset-label">ช่วงเวลาด่วน:</span>
+        <div class="preset-buttons">
+          <button class="preset-btn active" data-preset="all">ทั้งหมด</button>
+          <button class="preset-btn" data-preset="this-month">เดือนนี้</button>
+          <button class="preset-btn" data-preset="last-3-months">3 เดือนล่าสุด</button>
+          <button class="preset-btn" data-preset="y2023">ปี 2023</button>
+          <button class="preset-btn" data-preset="y2024">ปี 2024</button>
+          <button class="preset-btn" data-preset="y2025">ปี 2025</button>
+          <button class="preset-btn" data-preset="y2026">ปี 2026</button>
+        </div>
+      </div>
+
+      <!-- Main Controls Grid -->
+      <div class="controls-grid">
+        <!-- Date Range Controls -->
+        <div class="control-group">
+          <label for="startDate">
+            <i data-lucide="calendar" class="icon-sm"></i> วันที่เริ่มต้น
+          </label>
+          <input type="date" id="startDate" class="form-control">
+        </div>
+
+        <div class="control-group">
+          <label for="endDate">
+            <i data-lucide="calendar" class="icon-sm"></i> วันที่สิ้นสุด
+          </label>
+          <input type="date" id="endDate" class="form-control">
+        </div>
+
+        <div class="control-group">
+          <label for="dateTarget">
+            <i data-lucide="filter" class="icon-sm"></i> อ้างอิงจากวันที่
+          </label>
+          <select id="dateTarget" class="form-control">
+            <option value="labDate" selected>วันที่สั่งแลป (Lab Order Date)</option>
+            <option value="timestamp">ประทับเวลาการคีย์ (Timestamp)</option>
+          </select>
+        </div>
+
+        <!-- Ward Filter -->
+        <div class="control-group">
+          <label for="wardFilter">
+            <i data-lucide="building" class="icon-sm"></i> หอผู้ป่วย (Ward)
+          </label>
+          <select id="wardFilter" class="form-control">
+            <option value="ALL">ทั้งหมดทุกวอร์ด</option>
+          </select>
+        </div>
+
+        <!-- Drug Filter -->
+        <div class="control-group">
+          <label for="drugFilter">
+            <i data-lucide="pill" class="icon-sm"></i> ยาปฏิชีวนะที่ใช้อยู่
+          </label>
+          <select id="drugFilter" class="form-control">
+            <option value="ALL">ทั้งหมดทุกยา</option>
+          </select>
+        </div>
+
+        <!-- Reason Filter -->
+        <div class="control-group">
+          <label for="reasonFilter">
+            <i data-lucide="activity" class="icon-sm"></i> การตัดสินใจ / ผลเพาะเชื้อ
+          </label>
+          <select id="reasonFilter" class="form-control">
+            <option value="ALL">ทั้งหมดทุกกลุ่มเหตุผล</option>
+          </select>
+        </div>
+
+        <!-- HN Search -->
+        <div class="control-group control-full">
+          <label for="hnSearch">
+            <i data-lucide="search" class="icon-sm"></i> ค้นหาเลขประจำตัวผู้ป่วย (HN)
+          </label>
+          <div class="search-input-wrapper">
+            <input type="text" id="hnSearch" placeholder="พิมพ์ HN เพื่อค้นหา (เช่น 450004011)..." class="form-control">
+            <i data-lucide="search" class="search-icon"></i>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI Summary Grid -->
+    <section class="kpi-grid">
+      
+      <div class="kpi-card glass-card">
+        <div class="kpi-icon-wrapper bg-blue-subtle">
+          <i data-lucide="clipboard-list" class="kpi-icon text-blue"></i>
+        </div>
+        <div class="kpi-content">
+          <span class="kpi-title">จำนวนรายการสั่งใช้ยา</span>
+          <div class="kpi-value-row">
+            <h3 id="kpiTotalOrders" class="kpi-value">0</h3>
+            <span class="kpi-unit">ใบ</span>
+          </div>
+          <span class="kpi-subtitle">นับตามเงื่อนไขที่เลือก</span>
+        </div>
+      </div>
+
+      <div class="kpi-card glass-card">
+        <div class="kpi-icon-wrapper bg-purple-subtle">
+          <i data-lucide="users" class="kpi-icon text-purple"></i>
+        </div>
+        <div class="kpi-content">
+          <span class="kpi-title">จำนวนผู้ป่วย (HN)</span>
+          <div class="kpi-value-row">
+            <h3 id="kpiUniquePatients" class="kpi-value">0</h3>
+            <span class="kpi-unit">คน</span>
+          </div>
+          <span class="kpi-subtitle">ผู้ป่วยที่ไม่ซ้ำราย</span>
+        </div>
+      </div>
+
+      <div class="kpi-card glass-card border-green">
+        <div class="kpi-icon-wrapper bg-green-subtle">
+          <i data-lucide="trending-down" class="kpi-icon text-green"></i>
+        </div>
+        <div class="kpi-content">
+          <span class="kpi-title">อัตรา De-escalation</span>
+          <div class="kpi-value-row">
+            <h3 id="kpiDeescalateRate" class="kpi-value text-green">0%</h3>
+          </div>
+          <span class="kpi-subtitle"><strong id="kpiDeescalateCount">0</strong> รายการที่ปรับลดยา</span>
+        </div>
+      </div>
+
+      <div class="kpi-card glass-card border-amber">
+        <div class="kpi-icon-wrapper bg-amber-subtle">
+          <i data-lucide="trending-up" class="kpi-icon text-amber"></i>
+        </div>
+        <div class="kpi-content">
+          <span class="kpi-title">อัตรา Escalation</span>
+          <div class="kpi-value-row">
+            <h3 id="kpiEscalateRate" class="kpi-value text-amber">0%</h3>
+          </div>
+          <span class="kpi-subtitle"><strong id="kpiEscalateCount">0</strong> รายการที่ปรับเพิ่มยา</span>
+        </div>
+      </div>
+
+      <div class="kpi-card glass-card">
+        <div class="kpi-icon-wrapper bg-teal-subtle">
+          <i data-lucide="pill" class="kpi-icon text-teal"></i>
+        </div>
+        <div class="kpi-content">
+          <span class="kpi-title">ยาที่มีการใช้สูงสุด</span>
+          <div class="kpi-value-row">
+            <h3 id="kpiTopDrug" class="kpi-value-sm text-teal">-</h3>
+          </div>
+          <span class="kpi-subtitle">สัดส่วน <strong id="kpiTopDrugShare">0%</strong> ของทั้งหมด</span>
+        </div>
+      </div>
+
+      <div class="kpi-card glass-card">
+        <div class="kpi-icon-wrapper bg-rose-subtle">
+          <i data-lucide="hospital" class="kpi-icon text-rose"></i>
+        </div>
+        <div class="kpi-content">
+          <span class="kpi-title">Ward สั่งใช้สูงสุด</span>
+          <div class="kpi-value-row">
+            <h3 id="kpiTopWard" class="kpi-value-sm text-rose">-</h3>
+          </div>
+          <span class="kpi-subtitle">คิดเป็น <strong id="kpiTopWardShare">0%</strong> ของทั้งหมด</span>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Visual Charts Section -->
+    <section class="charts-grid">
+
+      <!-- Chart 1: Usage Trend -->
+      <div class="chart-card glass-card span-2">
+        <div class="chart-header">
+          <div class="chart-title">
+            <i data-lucide="line-chart" class="icon-md text-blue"></i>
+            <div>
+              <h3>แนวโน้มจำนวนการสั่งใช้ยารายเดือน (Monthly Usage Trend)</h3>
+              <p class="chart-sub">เปรียบเทียบปริมาณการใช้ยา Broad Spectrum ในแต่ละเดือน</p>
+            </div>
+          </div>
+        </div>
+        <div class="chart-body">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 2: Antibiotic Distribution -->
+      <div class="chart-card glass-card">
+        <div class="chart-header">
+          <div class="chart-title">
+            <i data-lucide="pie-chart" class="icon-md text-teal"></i>
+            <div>
+              <h3>สัดส่วนการใช้ยาปฏิชีวนะ (Drug Share)</h3>
+              <p class="chart-sub">จำแนกตามกลุ่มยา broad spectrum หลัก</p>
+            </div>
+          </div>
+        </div>
+        <div class="chart-body chart-body-donut">
+          <canvas id="drugShareChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 3: Clinical Actions & Culture Results -->
+      <div class="chart-card glass-card">
+        <div class="chart-header">
+          <div class="chart-title">
+            <i data-lucide="pie-chart" class="icon-md text-purple"></i>
+            <div>
+              <h3>ผลการเพาะเชื้อและการตัดสินใจ (Culture Actions)</h3>
+              <p class="chart-sub">De-escalate / Escalate / Clinical improve</p>
+            </div>
+          </div>
+        </div>
+        <div class="chart-body">
+          <canvas id="reasonChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 4: Usage by Ward -->
+      <div class="chart-card glass-card">
+        <div class="chart-header">
+          <div class="chart-title">
+            <i data-lucide="bar-chart-2" class="icon-md text-indigo"></i>
+            <div>
+              <h3>จำนวนการใช้ยาจำแนกตาม Ward</h3>
+              <p class="chart-sub">หอผู้ป่วยวิกฤตและสามัญ (Inpatient Units)</p>
+            </div>
+          </div>
+        </div>
+        <div class="chart-body">
+          <canvas id="wardChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 5: Escalation Target Drugs -->
+      <div class="chart-card glass-card span-3">
+        <div class="chart-header">
+          <div class="chart-title">
+            <i data-lucide="arrow-up-right" class="icon-md text-amber"></i>
+            <div>
+              <h3>ยาปฏิชีวนะกลุ่มใหม่ที่ได้รับเลือกเมื่อทำการ Escalate</h3>
+              <p class="chart-sub">อันดับรายการยาปฏิชีวนะที่ปรับเปลี่ยนเพิ่มขึ้นสำหรับผู้ป่วยที่เชื้อดื้อยาหรืออาการไม่ดีขึ้น</p>
+            </div>
+          </div>
+        </div>
+        <div class="chart-body">
+          <canvas id="escalateTargetChart"></canvas>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Data Table Section -->
+    <section class="table-section glass-card">
+      <div class="table-header-row">
+        <div class="table-title">
+          <i data-lucide="table" class="icon-md"></i>
+          <div>
+            <h2>ตารางข้อมูลการสั่งใช้ยา (Detailed Orders Log)</h2>
+            <p class="table-sub">แสดงรายการข้อมูลตามเงื่อนไขตัวกรองทั้งหมด <span id="tableMatchCount" class="badge badge-info">0 รายการ</span></p>
+          </div>
+        </div>
+
+        <div class="table-actions">
+          <div class="per-page-select">
+            <span>แสดง:</span>
+            <select id="perPageSelect" class="form-control form-control-sm">
+              <option value="10">10</option>
+              <option value="25" selected>25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+            <span>รายการ</span>
+          </div>
+
+          <button id="exportCsvBtn" class="btn btn-secondary">
+            <i data-lucide="download" class="icon-sm"></i>
+            <span>Export CSV</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="data-table" id="ordersTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th data-sort="id" class="sortable">เลขที่ใบ <i data-lucide="arrow-up-down" class="sort-icon"></i></th>
+              <th data-sort="hn" class="sortable">HN <i data-lucide="arrow-up-down" class="sort-icon"></i></th>
+              <th data-sort="labDate" class="sortable">วันที่สั่งแลป <i data-lucide="arrow-up-down" class="sort-icon"></i></th>
+              <th data-sort="ward" class="sortable">Ward <i data-lucide="arrow-up-down" class="sort-icon"></i></th>
+              <th data-sort="drug" class="sortable">ยาที่ใช้อยู่ <i data-lucide="arrow-up-down" class="sort-icon"></i></th>
+              <th data-sort="reason" class="sortable">การตัดสินใจ / ผลเพาะเชื้อ <i data-lucide="arrow-up-down" class="sort-icon"></i></th>
+              <th>ยาใหม่กรณี Escalate/De-escalate</th>
+              <th data-sort="timestamp" class="sortable">ประทับเวลา <i data-lucide="arrow-up-down" class="sort-icon"></i></th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+            <!-- Rendered dynamically -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination Controls -->
+      <div class="pagination-wrapper">
+        <div class="pagination-info" id="paginationInfo">
+          แสดง 0 ถึง 0 จาก 0 รายการ
+        </div>
+        <div class="pagination-controls" id="paginationControls">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="app-footer">
+    <div class="footer-content">
+      <p>© 2026 โรงพยาบาลจอมทอง (Chomthong Hospital) • Antimicrobial Stewardship Program</p>
+      <p class="footer-sub">แหล่งข้อมูล: Google Sheets Public Data Sync • อัปเดตและนับจำนวนการสั่งใช้ยาปฏิชีวนะอัตโนมัติ</p>
+    </div>
+  </footer>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- JS Files -->
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
