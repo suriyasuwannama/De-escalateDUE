@@ -60,25 +60,20 @@ function applyTheme(theme) {
   }
 }
 
-// Load Initial Data (From data.js embedded string first, then optionally sync live)
+// Load Initial Data (Always fetch latest live data from Google Sheets; fall back to data.js only on error)
 function loadInitialData() {
-  if (typeof INITIAL_CSV !== 'undefined' && INITIAL_CSV.trim().length > 0) {
-    parseAndSetData(INITIAL_CSV, 'offline');
-    updateLastUpdatedTime(new Date());
-  } else {
-    fetchLiveData();
-  }
+  fetchLiveData(true);
 }
 
 // Fetch Live Data from Google Sheets
-async function fetchLiveData() {
+async function fetchLiveData(isInitialLoad = false) {
   const refreshBtn = document.getElementById('refreshBtn');
   const refreshIcon = refreshBtn ? refreshBtn.querySelector('.icon-refresh') : null;
   
   if (refreshBtn) refreshBtn.disabled = true;
   if (refreshIcon) refreshIcon.classList.add('icon-spin');
   
-  updateSyncStatus('loading', 'กำลังเชื่อมต่อ...');
+  updateSyncStatus('loading', 'กำลังโหลดข้อมูลล่าสุด...');
 
   try {
     // Attempt fetch from primary export URL with cache-busting
@@ -92,15 +87,24 @@ async function fetchLiveData() {
 
     if (response && response.ok) {
       const csvText = await response.text();
+      if (!csvText || !csvText.includes('ประทับเวลา')) {
+        throw new Error('ข้อมูลที่ได้รับจาก Google Sheets ไม่ถูกต้อง');
+      }
       parseAndSetData(csvText, 'online');
       updateLastUpdatedTime(new Date());
       updateSyncStatus('online', 'เชื่อมต่อ Google Sheets สด');
-      showToast('อัปเดตข้อมูลสดจาก Google Sheets เรียบร้อยแล้ว!', 'success');
+      if (!isInitialLoad) {
+        showToast('อัปเดตข้อมูลสดจาก Google Sheets เรียบร้อยแล้ว!', 'success');
+      }
     } else {
       throw new Error('ไม่สามารถดึงข้อมูลจาก Google Sheets ได้');
     }
   } catch (err) {
-    console.warn('Network fetch error, retaining existing data:', err);
+    console.warn('Network fetch error, retaining/falling back to offline data:', err);
+    if (rawRecords.length === 0 && typeof INITIAL_CSV !== 'undefined' && INITIAL_CSV.trim().length > 0) {
+      parseAndSetData(INITIAL_CSV, 'offline');
+      updateLastUpdatedTime(new Date());
+    }
     updateSyncStatus('offline', 'โหมดออฟไลน์ / สำรอง');
     showToast('ใช้ออฟไลน์สำรอง (เกิดข้อผิดพลาดในการดึงข้อมูลสด)', 'info');
   } finally {
